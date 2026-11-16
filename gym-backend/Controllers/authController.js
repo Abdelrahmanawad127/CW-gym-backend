@@ -1,162 +1,153 @@
+const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const bcrypt = require("bcryptjs");
-const { db } = require("../db.js");
+const { db } = require("../db");
+
+require("dotenv").config();
+
+const {
+  sanitizeInput,
+  validateRequired,
+  validateEmail,
+  validatePassword,
+} = require("../utils/validators");
 
 const signToken = (id, role) => {
-return jwt.sign(
-  { id, role },
-  process.env.JWT_SECRET,
-  {
-    expiresIn: process.env.JWT_EXPIRES_IN,
-  }
+  return jwt.sign(
+    { id, role },
+    process.env.JWT_SECRET,
+    {
+      expiresIn: process.env.JWT_EXPIRES_IN,
+    }
   );
 };
-const signUp = (req, res) => {
+
+const registerUser = async (req, res) => {
   const { name, email, password } = req.body;
-  if (!name || !email || !password) {
+
+  const cleanName = sanitizeInput(name);
+  const cleanEmail = sanitizeInput(email);
+
+  const requiredError = validateRequired(
+    {
+      name: cleanName,
+      email: cleanEmail,
+      password,
+    },
+    ["name", "email", "password"]
+  );
+
+  if (requiredError) {
     return res.status(400).json({
-      message: "Name, email, and password are required",
+      message: requiredError,
     });
   }
 
-  bcrypt.hash(password, 12, (err, hashedPassword) => {
-    if (err) {
-    return res.status(500).json({
-      message: "Error hashing password",
+  const emailError = validateEmail(cleanEmail);
+
+  if (emailError) {
+    return res.status(400).json({
+      message: emailError,
     });
-    }
+  }
+
+  const passwordError = validatePassword(password);
+
+  if (passwordError) {
+    return res.status(400).json({
+      message: passwordError,
+    });
+  }
+
+  try {
+    const hashedPassword = await bcrypt.hash(password, 12);
 
     const query = `
       INSERT INTO users (name, email, password, role)
       VALUES (?, ?, ?, ?)
     `;
 
-    db.query(
-      query,
-      [name, email, hashedPassword, "member"],
-      (err, result) => {
-        if (err) {
-          if (err.code === "ER_DUP_ENTRY") {
-            return res.status(400).json({
-              message: "Email already exists",
-            });
-          }
+    const [result] = await db.query(query, [
+      cleanName,
+      cleanEmail,
+      hashedPassword,
+      "member",
+    ]);
 
-          return res.status(500).json({
-            message: "Database error",
-          });
-        }
+    const token = signToken(result.insertId, "member");
 
-        const token = signToken(result.insertId, "member");
+    return res.status(201).json({
+      message: "User registered successfully",
+      token,
+    });
+  } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        message: "Email already exists",
+      });
+    }
 
-        res.status(201).json({
-          message: "Registration successful",
-          token,
-        });
-      }
-    );
-  });
+    return res.status(500).json({
+      message: "Registration error",
+    });
+  }
 };
 
-const login = (req, res) => {
+const loginUser = async (req, res) => {
   const { email, password } = req.body;
 
-  if (!email || !password) {
+  const cleanEmail = sanitizeInput(email);
+
+  if (!cleanEmail || !password) {
     return res.status(400).json({
       message: "Email and password are required",
     });
   }
 
   const query = `
-    SELECT * FROM users
+    SELECT id, name, email, password, role
+    FROM users
     WHERE email = ?
   `;
 
-  db.query(query, [email], (err, rows) => {
-    if (err) {
-      return res.status(500).json({
-        message: "Database error",
-      });
-    }
+  try {
+    const [users] = await db.query(query, [cleanEmail]);
 
-    if (rows.length === 0) {
+    if (users.length === 0) {
       return res.status(401).json({
         message: "Invalid email or password",
       });
     }
 
-    const user = rows[0];
+    const user = users[0];
 
-    bcrypt.compare(password, user.password, (err, isMatch) => {
-      if (err) {
-        return res.status(500).json({
-          message: "Error checking password",
-        });
-      }
+    const isMatch = await bcrypt.compare(password, user.password);
 
-      if (!isMatch) {
-        return res.status(401).json({
-          message: "Invalid email or password",
-        });
-      }
-
-      const token = signToken(user.id, user.role);
-
-      res.status(200).json({
-        message: "Login successful",
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-        },
-        token,
+    if (!isMatch) {
+      return res.status(401).json({
+        message: "Invalid email or password",
       });
-    });
-  });
-};
-const verifyToken = (req, res, next) => {
-  const authHeader = req.headers.authorization;
+    }
 
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return res.status(401).json({
-      message: "Authentication token is missing",
+    const token = signToken(user.id, user.role);
+
+    return res.status(200).json({
+      message: "User logged in successfully",
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+      token,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Login error",
     });
   }
-
-  const token = authHeader.split(" ")[1];
-
-  jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
-    if (err) {
-      return res.status(401).json({
-        message: "Invalid or expired token",
-      });
-    }
-
-    req.user = {
-      id: decoded.id,
-      role: decoded.role,
-    };
-
-    next();
-  });
 };
-const verifyAdmin = (req, res, next) => {
-  verifyToken(req, res, () => {
-    if (req.user.role !== "admin") {
-      return res.status(403).json({
-        message: "Access denied. Admins only",
-      });
-    }
-
-    next();
-  });
-};
-
 
 module.exports = {
-  signUp,
-  login,
-  verifyToken,
-  verifyAdmin,
+  registerUser,
+  loginUser,
 };
