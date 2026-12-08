@@ -64,8 +64,82 @@ const getMyMembership = async (req, res) => {
         });
     }
 };
+const freezeMembership = async (req, res) => {
+    const { membership_id } = req.body;
 
+    if (!membership_id) {
+        return res.status(400).json({
+            message: 'Membership ID is required'
+        });
+    }
+
+    const query = `
+        UPDATE memberships
+        SET status = 'frozen'
+        WHERE id = ? AND user_id = ? AND status = 'active'
+    `;
+
+    try {
+        const [result] = await db.query(query, [
+            membership_id,
+            req.user.id
+        ]);
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({
+                message: 'Active membership not found'
+            });
+        }
+
+        return res.status(200).json({
+            message: 'Membership frozen successfully'
+        });
+    } catch (error) {
+        return res.status(500).json({
+            message: 'Database error'
+        });
+    }
+};
+
+const unfreezeMembership = async (req, res) => {
+    const { membership_id } = req.body;
+
+    if (!membership_id) {
+        return res.status(400).json({
+            message: 'Membership ID is required'
+        });
+    }
+
+    const query = `
+        UPDATE memberships
+        SET status = 'active'
+        WHERE id = ? AND user_id = ? AND status = 'frozen'
+    `;
+
+    try {
+        const [result] = await db.query(query, [
+            membership_id,
+            req.user.id
+        ]);
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({
+                message: 'Frozen membership not found'
+            });
+        }
+
+        return res.status(200).json({
+            message: 'Membership unfrozen successfully'
+        });
+    } catch (error) {
+        return res.status(500).json({
+            message: 'Database error'
+        });
+    }
+};
 module.exports = {
     createMembership,
-    getMyMembership
+    getMyMembership,
+    freezeMembership,
+    unfreezeMembership
 };
