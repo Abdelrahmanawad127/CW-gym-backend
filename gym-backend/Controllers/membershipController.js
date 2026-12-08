@@ -137,9 +137,46 @@ const unfreezeMembership = async (req, res) => {
         });
     }
 };
+const cancelMembership = async (req, res) => {
+    const { membership_id } = req.body;
+
+    if (!membership_id) {
+        return res.status(400).json({
+            message: 'Membership ID is required'
+        });
+    }
+
+    const query = `
+        UPDATE memberships
+        SET status = 'cancelled'
+        WHERE id = ? AND user_id = ? AND status IN ('active', 'frozen')
+    `;
+
+    try {
+        const [result] = await db.query(query, [
+            membership_id,
+            req.user.id
+        ]);
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({
+                message: 'Membership not found'
+            });
+        }
+
+        return res.status(200).json({
+            message: 'Membership cancelled successfully'
+        });
+    } catch (error) {
+        return res.status(500).json({
+            message: 'Database error'
+        });
+    }
+};
 module.exports = {
     createMembership,
     getMyMembership,
     freezeMembership,
-    unfreezeMembership
+    unfreezeMembership,
+    cancelMembership
 };

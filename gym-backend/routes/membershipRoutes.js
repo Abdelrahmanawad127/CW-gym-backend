@@ -4,7 +4,8 @@ const {
     createMembership,
     getMyMembership,
     freezeMembership,
-    unfreezeMembership
+    unfreezeMembership,
+    cancelMembership
 } = require('../Controllers/membershipController');
 
 const { verifyToken } = require('../middleware');
@@ -15,5 +16,6 @@ membershipRouter.post('/', verifyToken, createMembership);
 membershipRouter.get('/my', verifyToken, getMyMembership);
 membershipRouter.post('/freeze', verifyToken, freezeMembership);
 membershipRouter.post('/unfreeze', verifyToken, unfreezeMembership);
+membershipRouter.post('/cancel', verifyToken, cancelMembership);
 
 module.exports = membershipRouter;
