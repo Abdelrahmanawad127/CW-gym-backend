@@ -1,17 +1,20 @@
 const jwt = require("jsonwebtoken");
-
 require("dotenv").config();
 
 const verifyToken = (req, res, next) => {
-  const authHeader = req.headers.authorization;
+  const cookies = req.headers.cookie || "";
 
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+  const tokenCookie = cookies
+    .split(";")
+    .find((cookie) => cookie.trim().startsWith("token="));
+
+  if (!tokenCookie) {
     return res.status(401).json({
       message: "Authentication token is missing",
     });
   }
 
-  const token = authHeader.split(" ")[1];
+  const token = tokenCookie.split("=")[1];
 
   jwt.verify(token, process.env.JWT_SECRET, (error, decoded) => {
     if (error) {
