@@ -1,7 +1,10 @@
 const jwt = require("jsonwebtoken");
+
 require("dotenv").config();
 
 const verifyToken = (req, res, next) => {
+  console.log("Received cookies:", req.headers.cookie);
+
   const cookies = req.headers.cookie || "";
 
   const tokenCookie = cookies
@@ -14,7 +17,9 @@ const verifyToken = (req, res, next) => {
     });
   }
 
-  const token = tokenCookie.split("=")[1];
+  const token = tokenCookie
+    .trim()
+    .substring("token=".length);
 
   jwt.verify(token, process.env.JWT_SECRET, (error, decoded) => {
     if (error) {
