@@ -1,7 +1,6 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const { db } = require("../db");
-
 require("dotenv").config();
 
 const {
@@ -12,13 +11,16 @@ const {
 } = require("../utils/validators");
 
 const signToken = (id, role) => {
-  return jwt.sign(
-    { id, role },
-    process.env.JWT_SECRET,
-    {
-      expiresIn: process.env.JWT_EXPIRES_IN,
-    }
-  );
+  return jwt.sign({ id, role }, process.env.JWT_SECRET, {
+    expiresIn: process.env.JWT_EXPIRES_IN,
+  });
+};
+
+const cookieOptions = {
+  httpOnly: true,
+  sameSite: "lax",
+  secure: false,
+  maxAge: 24 * 60 * 60 * 1000,
 };
 
 const registerUser = async (req, res) => {
@@ -28,56 +30,39 @@ const registerUser = async (req, res) => {
   const cleanEmail = sanitizeInput(email);
 
   const requiredError = validateRequired(
-    {
-      name: cleanName,
-      email: cleanEmail,
-      password,
-    },
+    { name: cleanName, email: cleanEmail, password },
     ["name", "email", "password"]
   );
 
   if (requiredError) {
-    return res.status(400).json({
-      message: requiredError,
-    });
+    return res.status(400).json({ message: requiredError });
   }
 
   const emailError = validateEmail(cleanEmail);
-
   if (emailError) {
-    return res.status(400).json({
-      message: emailError,
-    });
+    return res.status(400).json({ message: emailError });
   }
 
   const passwordError = validatePassword(password);
-
   if (passwordError) {
-    return res.status(400).json({
-      message: passwordError,
-    });
+    return res.status(400).json({ message: passwordError });
   }
 
   try {
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    const query = `
-      INSERT INTO users (name, email, password, role)
-      VALUES (?, ?, ?, ?)
-    `;
-
-    const [result] = await db.query(query, [
-      cleanName,
-      cleanEmail,
-      hashedPassword,
-      "member",
-    ]);
+    const [result] = await db.query(
+      `INSERT INTO users (name, email, password, role)
+       VALUES (?, ?, ?, ?)`,
+      [cleanName, cleanEmail, hashedPassword, "member"]
+    );
 
     const token = signToken(result.insertId, "member");
 
+    res.cookie("token", token, cookieOptions);
+
     return res.status(201).json({
       message: "User registered successfully",
-      token,
     });
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") {
@@ -94,7 +79,6 @@ const registerUser = async (req, res) => {
 
 const loginUser = async (req, res) => {
   const { email, password } = req.body;
-
   const cleanEmail = sanitizeInput(email);
 
   if (!cleanEmail || !password) {
@@ -103,14 +87,13 @@ const loginUser = async (req, res) => {
     });
   }
 
-  const query = `
-    SELECT id, name, email, password, role
-    FROM users
-    WHERE email = ?
-  `;
-
   try {
-    const [users] = await db.query(query, [cleanEmail]);
+    const [users] = await db.query(
+      `SELECT id, name, email, password, role
+       FROM users
+       WHERE email = ?`,
+      [cleanEmail]
+    );
 
     if (users.length === 0) {
       return res.status(401).json({
@@ -119,7 +102,6 @@ const loginUser = async (req, res) => {
     }
 
     const user = users[0];
-
     const isMatch = await bcrypt.compare(password, user.password);
 
     if (!isMatch) {
@@ -130,6 +112,8 @@ const loginUser = async (req, res) => {
 
     const token = signToken(user.id, user.role);
 
+    res.cookie("token", token, cookieOptions);
+
     return res.status(200).json({
       message: "User logged in successfully",
       user: {
@@ -138,7 +122,6 @@ const loginUser = async (req, res) => {
         email: user.email,
         role: user.role,
       },
-      token,
     });
   } catch (error) {
     return res.status(500).json({
@@ -147,7 +130,13 @@ const loginUser = async (req, res) => {
   }
 };
 
+const logoutUser = (req, res) => {
+  res.clearCookie("token");
+  res.json({ message: "Logged out successfully" });
+};
+
 module.exports = {
   registerUser,
   loginUser,
+  logoutUser,
 };
