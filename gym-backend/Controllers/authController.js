@@ -110,6 +110,8 @@ const loginUser = async (req, res) => {
   const cleanEmail = sanitizeInput(email);
 
   if (!cleanEmail || !password) {
+    console.log("Login failed: email or password is missing");
+
     return res.status(400).json({
       message: "Email and password are required",
     });
@@ -125,6 +127,8 @@ const loginUser = async (req, res) => {
     const [users] = await db.query(query, [cleanEmail]);
 
     if (users.length === 0) {
+      console.log("Login failed: invalid email or password");
+
       return res.status(401).json({
         message: "Invalid email or password",
       });
@@ -135,6 +139,8 @@ const loginUser = async (req, res) => {
     const isMatch = await bcrypt.compare(password, user.password);
 
     if (!isMatch) {
+      console.log("Login failed: incorrect password");
+
       return res.status(401).json({
         message: "Invalid email or password",
       });
@@ -143,6 +149,8 @@ const loginUser = async (req, res) => {
     const token = signToken(user.id, user.role);
 
     res.cookie("token", token, cookieOptions);
+
+    console.log("Login successful:", user.id);
 
     return res.status(200).json({
       message: "User logged in successfully",
@@ -154,6 +162,8 @@ const loginUser = async (req, res) => {
       },
     });
   } catch (error) {
+    console.log("Login error:", error.message);
+
     return res.status(500).json({
       message: "Login error",
     });
@@ -167,6 +177,8 @@ const logoutUser = (req, res) => {
     secure: false,
     path: "/",
   });
+
+  console.log("User logged out");
 
   return res.status(200).json({
     message: "Logged out successfully",

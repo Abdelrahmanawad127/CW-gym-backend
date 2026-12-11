@@ -30,6 +30,10 @@ const createTrainer = async (req, res) => {
   } = req.body;
 
   if (!name || !specialization) {
+    console.log(
+      "Admin trainer creation failed: required fields are missing"
+    );
+
     return res.status(400).json({
       message: "Name and specialization are required",
     });
@@ -48,11 +52,18 @@ const createTrainer = async (req, res) => {
       contact || null,
     ]);
 
+    console.log("Admin created trainer:", result.insertId);
+
     return res.status(201).json({
       message: "Trainer created successfully",
       trainerId: result.insertId,
     });
   } catch (error) {
+    console.log(
+      "Admin trainer creation error:",
+      error.message
+    );
+
     return res.status(500).json({
       message: "Database error",
     });
