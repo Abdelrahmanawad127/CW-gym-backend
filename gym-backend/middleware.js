@@ -5,21 +5,24 @@ require("dotenv").config();
 const verifyToken = (req, res, next) => {
   const cookies = req.headers.cookie || "";
 
-  const tokenCookie = cookies
-    .split(";")
-    .find((cookie) => cookie.trim().startsWith("token="));
+  let token;
 
-  if (!tokenCookie) {
+  for (const cookie of cookies.split(";")) {
+    const value = cookie.trim();
+
+    if (value.startsWith("token=")) {
+      token = value.replace("token=", "");
+      break;
+    }
+  }
+
+  if (token === undefined) {
     console.log("Unauthorized access: token is missing");
 
     return res.status(401).json({
       message: "Authentication token is missing",
     });
   }
-
-  const token = tokenCookie
-    .trim()
-    .substring("token=".length);
 
   jwt.verify(token, process.env.JWT_SECRET, (error, decoded) => {
     if (error) {
@@ -42,10 +45,7 @@ const verifyToken = (req, res, next) => {
 const verifyAdmin = (req, res, next) => {
   verifyToken(req, res, () => {
     if (req.user.role !== "admin") {
-      console.log(
-        "Unauthorized admin access by user:",
-        req.user.id
-      );
+      console.log("Unauthorized admin access by user:", req.user.id);
 
       return res.status(403).json({
         message: "Admins only",
